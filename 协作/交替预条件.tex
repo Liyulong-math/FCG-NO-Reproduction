@@ -1,0 +1,106 @@
+\clearpage
+\section{神经算子与加权 Jacobi 迭代的交替预条件方法}\label{sec:alternating}
+\subsection{交替构造预条件方向}
+FCG-SNO 在每步都用式~\eqref{eq:network} 预测当前误差。为减少网络调用，借鉴 HINTS 方法~\cite{hints} 中神经算子与松弛迭代交替使用的思路，本文仅改变正交化之前的候选方向 $z_k$。从 $k=0$ 开始，依次采用
+\begin{equation}
+ z_{2\ell}=\mathcal N_\theta(r_{2\ell}),\qquad
+ z_{2\ell+1}=B_m r_{2\ell+1},\qquad \ell=0,1,\ldots .
+ \label{eq:switch}
+\end{equation}
+其中 $\mathcal N_\theta$ 沿用已训练的网络，$B_m r$ 由 $m$ 次加权 Jacobi 迭代近似计算 $A^{-1}r$。两步都按式~\eqref{eq:proj} 和式~\eqref{eq:update} 完成一次 FCG 更新。因此，第二步的输入是第一步更新后的残差 $r_{2\ell+1}$。
+
+具体地，对给定残差 $r$，考虑误差方程 $Ay=r$。记 $D=\operatorname{diag}(A)=4cI_{N^2}$，$\omega$ 为松弛因子。从 $y_0=0$ 出发，令
+\begin{equation}
+ y_{j+1}=y_j+\omega D^{-1}(r-Ay_j),\qquad j=0,\ldots,m-1,\qquad B_m r=y_m .
+ \label{eq:jac}
+\end{equation}
+记 $R_\omega=I_{N^2}-\omega D^{-1}A$，则 $y_{j+1}=R_\omega y_j+\omega D^{-1}r$。逐次代入得
+\begin{equation}
+ B_m r=\frac{\omega}{4c}\sum_{j=0}^{m-1}R_\omega^j r .
+ \label{eq:jac-polynomial}
+\end{equation}
+据此构造两种交替方法，分别考察减少网络调用和改善候选方向的作用。
+
+取 $m=1$、$\omega=1$，得到对角缩放
+\[
+ B_1 r=D^{-1}r=\frac{1}{4c}r .
+\]
+记此法为 FCG-SNO/Diag。由于 $A$ 的对角元相同，$B_1 r$ 只改变残差的长度。由式~\eqref{eq:proj} 和式~\eqref{eq:update}，候选方向乘以非零常数时，正交化后的方向也乘以该常数，步长则除以同一常数，实际修正量 $\alpha_k p_k$ 不变。
+
+取 $m=4$、$\omega=0.8$，得到本文采用的交替加权 Jacobi 预条件方法，记为 FCG-SNO/WJ。此时
+\begin{equation}
+ B_4 r=\frac{0.8}{4c}\bigl(r+R_{0.8}r+R_{0.8}^2r+R_{0.8}^3r\bigr).
+ \label{eq:four}
+\end{equation}
+与对角缩放不同，式~\eqref{eq:four} 利用相邻网格点的信息，一般会改变候选方向。四次内迭代只生成一个 $z_k$，不作四次 FCG 更新。
+
+\subsection{网络调用与局部计算量}
+由 $y_0=0$ 可知，第一次扫描直接得到 $y_1=\omega D^{-1}r$，其余每次扫描只需计算一次 $Ay_j$。因此，完成 $K$ 步外层迭代时，式~\eqref{eq:switch} 所需的网络调用次数及局部修正额外引入的矩阵向量积次数分别为
+\begin{equation}
+ n_{\rm net}=\left\lceil\frac{K}{2}\right\rceil,\qquad
+ n_{\rm mv}=(m-1)\left\lfloor\frac{K}{2}\right\rfloor .
+ \label{eq:work}
+\end{equation}
+例如，FCG-SNO/WJ 若在 11 步达到容差，则其中 6 步调用网络，另 5 步共增加 15 次矩阵向量乘法。式~\eqref{eq:work} 未计各方法每步更新残差都需要的 $Ap_k$。
+
+\subsection{两步能量误差收缩估计}
+以下采用精确算术，假设收敛前 $p_k\ne0$，并略去原程序~\cite{code} 在式~\eqref{eq:proj} 和式~\eqref{eq:update} 的分母中为避免除零加入的 $10^{-30}$。先估计正交化和步长选取后的误差，再分别考察两类预条件方向。
+
+由式~\eqref{eq:proj}，保留的方向两两 $A$ 正交。由式~\eqref{eq:update} 有
+$p_k^\top r_{k+1}=0$，且对 $j\in\mathcal J_k$，
+\[
+ p_j^\top r_{k+1}=p_j^\top r_k-\alpha_k p_j^\top Ap_k=p_j^\top r_k .
+\]
+因此，$p_j^\top r_k=0$ 对所有 $j\in\mathcal J_k$ 成立。由于 $Ae_k=r_k$，
+$e_k$ 和 $p_k$ 均与保留的历史方向 $A$ 正交，而 $z_k-p_k$ 属于这些方向张成的子空间。于是
+\[
+ \norm{e_k-z_k}_A^2=\norm{e_k-p_k}_A^2+\norm{z_k-p_k}_A^2 .
+\]
+再由 $\alpha_k$ 的极小性，得到
+\begin{equation}
+ \norm{e_{k+1}}_A=\min_{\alpha\in\mathbb R}\norm{e_k-\alpha p_k}_A
+ \le \min\{\norm{e_k}_A,\norm{e_k-z_k}_A\}.
+ \label{eq:best}
+\end{equation}
+其中两个上界由分别取步长 $0$ 和 $1$，并利用上述正交分解得到。
+
+对网络步，将式~\eqref{eq:pairs} 和式~\eqref{eq:network} 代入式~\eqref{eq:best} 得
+\begin{equation}
+ \frac{\norm{e_{k+1}}_A}{\norm{e_k}_A}
+ \le \min\left\{1,\frac{\norm{B_\theta(v_k)-w_k}_A}{\norm{w_k}_A}\right\}.
+ \label{eq:netbound}
+\end{equation}
+可见，式~\eqref{eq:loss} 中 Notay 损失的单样本取值给出了该网络步能量误差比的上界。
+
+对加权 Jacobi 步，取 $r=r_k=Ae_k$。由式~\eqref{eq:jac} 得
+\[
+ e_k-y_{j+1}=e_k-y_j-\omega D^{-1}A(e_k-y_j)=R_\omega(e_k-y_j).
+\]
+从 $y_0=0$ 递推 $m$ 次，得到
+\begin{equation}
+ e_k-B_mr_k=R_\omega^m e_k .
+ \label{eq:polynomial}
+\end{equation}
+由式~\eqref{eq:spectrum} 及 $D=4cI_{N^2}$，$D^{-1}A$ 的特征值位于 $[1-\cos(\pi h),1+\cos(\pi h)]$。取 $0<\omega\le1$，则
+\[
+ q_N:=\max_{\lambda\in[1-\cos(\pi h),1+\cos(\pi h)]}|1-\omega\lambda|
+ =1-\omega+\omega\cos(\pi h)<1 .
+\]
+矩阵 $R_\omega$ 与 $A$ 有相同的正交特征向量。沿这些向量展开 $e_k$，由式~\eqref{eq:best} 和式~\eqref{eq:polynomial} 得
+\[
+ \norm{e_{k+1}}_A\le\norm{R_\omega^m e_k}_A\le q_N^m\norm{e_k}_A .
+\]
+结合式~\eqref{eq:netbound}，前一个网络步不增大能量误差，后一个加权 Jacobi 步至少保证如下收缩：
+\begin{equation}
+ \norm{e_{2\ell+2}}_A\le q_N^m\norm{e_{2\ell+1}}_A
+ \le q_N^m\norm{e_{2\ell}}_A,\qquad
+ \norm{e_{2\ell}}_A\le q_N^{m\ell}\norm{e_0}_A .
+ \label{eq:two}
+\end{equation}
+该估计保证固定网格上的收敛。随网格加密，$q_N$ 趋于 1，因而不同频率的误差分量仍需分别考察。
+
+取 $m=4$、$\omega=0.8$。对 $D^{-1}A$ 的特征值 $\lambda\ge1/2$ 所对应的误差分量，由 $\lambda<2$ 和式~\eqref{eq:polynomial} 得知，正交化前的幅值衰减因子满足
+\[
+ |1-0.8\lambda|^4\le0.6^4=0.1296 .
+\]
+这说明三次额外矩阵向量乘法可使这部分误差分量的幅值降至原来的 $12.96\%$ 以内。由此节省的网络调用与外层迭代能否抵消额外计算，将在第~\ref{sec:alt-test} 节检验。

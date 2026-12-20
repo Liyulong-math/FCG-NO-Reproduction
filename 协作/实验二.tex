@@ -1,0 +1,41 @@
+\subsection{训练损失与采样初值对迭代收敛性的影响}\label{sec:loss-test}
+本例先比较 Notay 损失与相对 $\ell^2$ 损失。三种网格分别用 32、64 和 100 个方程训练，每个方程取 100 组 CG 残差与解误差。两组共用初始权重、样本和抽样顺序，沿用第~\ref{sec:base} 节的收敛判据，最多迭代 $2N$ 步。
+
+\begin{table}[H]
+\centering\small
+\renewcommand{\thetable}{\arabic{table}(a)}
+\caption{不同训练损失下 FCG-SNO 达到三种残差容差所需的迭代步数。}\label{tab:loss}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}crrrrrr@{}}
+\toprule
+\multirow{2}{*}{网格}&\multicolumn{2}{c}{$10^{-3}$}&\multicolumn{2}{c}{$10^{-6}$}&\multicolumn{2}{c}{$10^{-12}$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+& Notay & 相对 $\ell^2$ & Notay & 相对 $\ell^2$ & Notay & 相对 $\ell^2$\\
+\midrule
+\tablerows{数据/表3_迭代步数.tex}
+\bottomrule
+\end{tabular*}
+\end{table}
+
+表~\ref{tab:loss} 中，三种网格上均以 Notay 组收敛较快，与\rudikov 的结论一致。差异出现在 $128^2$ 网格的相对 $\ell^2$ 组：原文用 210 步达到 $10^{-12}$，本例在 256 步内的最低平均相对残差为 $2.75\times10^{-2}$。同样从 CG 迭代中采集训练样本，采样初值的尺度是否会影响预条件效果？
+
+设 $g$ 为标准正态随机向量。原程序\codecite 对 $Ax=b$ 取 $x_0=g$，由 $x=N^2u_h$ 知 $u_{h,0}=g/N^2$。若对等价方程 $Au_h=b/N^2$ 取 $u_{h,0}=g$，初始残差便由 $b-Ag$ 变为 $b/N^2-Ag$。二者归一化后方向一般仍不同，因而从 Krylov 子空间采集的残差样本也会随之改变。
+
+在 $128^2$ 网格上另取 80 个通道、128 个训练方程和初始学习率 $5\times10^{-4}$。固定相对 $\ell^2$ 损失、网络初始权重、源项、随机向量和抽样顺序，仅改变采样初值。对两个网络分别以两种初值求解同一批 20 个测试方程，最多迭代 300 步。
+
+\begin{table}[H]
+\ContinuedFloat
+\centering\small
+\renewcommand{\thetable}{\arabic{table}(b)}
+\caption{$128^2$ 网格上采样初值与测试初值对 FCG-SNO 迭代步数的影响（相对 $\ell^2$ 损失）。}\label{tab:scale}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ccrrr@{}}
+\toprule
+\multirow{2}{*}{测试初值 $u_{h,0}$}&\multirow{2}{*}{采样初值 $u_{h,0}$}&\multicolumn{3}{c}{平均相对残差容差}\\
+\cmidrule(lr){3-5}
+ & & $10^{-3}$ & $10^{-6}$ & $10^{-12}$\\
+\midrule
+\tablerows{数据/表3b_初值.tex}
+\bottomrule
+\end{tabular*}
+\end{table}
+
+由表~\ref{tab:scale} 可见，单独改变测试初值，300 步内仍未达到 $10^{-3}$。保持原测试初值，仅将采样初值改为 $g$，平均相对残差在第 78 步降至 $10^{-12}$ 以下，第 82 步时 20 个方程均达标。本例中，改善预条件效果的关键在于生成训练样本时所取的初值。

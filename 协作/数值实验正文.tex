@@ -1,0 +1,17 @@
+\section{数值实验}\label{sec:experiments}
+实验均采用双精度。网络训练主要采用 NVIDIA GeForce RTX 4090 GPU。求解采用 Rudikov 等的 JAX 程序\codecite，在 Intel Xeon Platinum 8573C CPU 上用 8 核计时。每次将 20 个方程分 5 批依次求解，预热后交错测量 3 轮，取总时间的中位数。
+
+各网络用 AdamW 训练 150 轮，权重衰减为 $0.01$，学习率每 50 轮减半。$32^2$ 和 $64^2$ 同网格训练采用 PyTorch，通道数与批量均为 32，初始学习率为 $5\times10^{-4}$。$128^2$ 网格用 JAX 训练，批量为 8。预试验中，按原程序取初值时，80 通道网络在两种损失下均未在 256 步内达到 $10^{-6}$。故除表~\ref{tab:scale} 的初值对照外，$128^2$ 网格按跨网格程序\codecite 取 32 个通道、100 个训练方程和初始学习率 $10^{-3}$。
+\input{协作/实验一.tex}
+\begingroup
+\linespread{1.18}\selectfont
+\renewcommand{\arraystretch}{1.04}
+\setlength{\parskip}{1pt}
+\setlength{\intextsep}{6pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\input{协作/实验二.tex}
+\input{协作/实验三.tex}
+\endgroup
+\clearpage
+\input{协作/实验四.tex}

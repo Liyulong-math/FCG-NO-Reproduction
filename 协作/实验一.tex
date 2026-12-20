@@ -1,0 +1,48 @@
+\subsection{神经预条件对迭代步数和计算时间的影响}\label{sec:base}
+本例考察神经预条件减少的迭代步数能否抵消网络推理的开销。以无预条件共轭梯度法（CG）为基准，记采用 Notay 损失训练谱神经算子作为预条件器的柔性共轭梯度法为 FCG-SNO。Jacobi 和对称 Gauss--Seidel（SGS）后的数字表示扫描次数，不完全 LU 分解（ILU）后的数字表示填充因子，丢弃阈值取 $10^{-4}$。
+
+各方法共用右端项和初值。对第 $i$ 个方程，记递推残差为 $r_k^{(i)}$，回代残差为 $\widehat r_k^{(i)}=b^{(i)}-Ax_k^{(i)}$。取两种平均相对残差均达到容差 $\varepsilon$ 的首个步数 $K$，即
+\[
+ \overline{\rho}_k=\frac{1}{20}\sum_{i=1}^{20}\frac{\|r_k^{(i)}\|_2}{\|r_0^{(i)}\|_2},
+ \quad \widehat\rho_k=\frac{1}{20}\sum_{i=1}^{20}\frac{\|\widehat r_k^{(i)}\|_2}{\|r_0^{(i)}\|_2},
+ \quad K=\min\{k:\max(\overline{\rho}_k,\widehat\rho_k)\le\varepsilon\}.
+\]
+\medskip
+
+\begingroup\centering\small
+\captionof{table}{不同预条件下达到 $\varepsilon=10^{-6}$ 所需的迭代步数。}\label{tab:iters}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}crrrrrrr@{}}
+\toprule
+网格 & CG & Jacobi(4) & SGS(1) & SGS(4) & ILU(1) & ILU(8) & FCG-SNO\\
+\midrule
+\tablerows{数据/表1_迭代步数.tex}
+\bottomrule
+\end{tabular*}\par\endgroup
+\medskip
+\begingroup\centering
+\includegraphics[width=\linewidth]{图片/双精度_残差收敛.pdf}
+\captionof{figure}{平均相对残差随迭代步数的变化。虚线为 $10^{-6}$，标记为各方法首次达到该容差的位置。}\label{fig:residual}
+\par\endgroup
+\medskip
+表~\ref{tab:iters} 和图~\ref{fig:residual} 表明，网格由 $32^2$ 加密至 $128^2$ 时，CG 的步数由 81 增至 317，传统预条件中步数最少的 SGS(4) 由 15 步增至 55 步，FCG-SNO 仅由 11 步增至 25 步。三种网格上均以 FCG-SNO 的步数最少，与\rudikov 的结论一致。
+
+\clearpage
+表~\ref{tab:time} 的总时间包括迭代和逐步 Notay 损失评价，不含训练时间。评价损失时另解 $Ae_k=r_k$，所得 $e_k$ 不参与迭代。平均单步时间为总时间除以步数，节时率以 CG 为基准。
+
+\begingroup\centering\small
+\captionof{table}{CG 与 FCG-SNO 的计算时间（含逐步 Notay 损失评价）。}\label{tab:time}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ccrrrrrrr@{}}
+\toprule
+\multirow{2}{*}{网格}&\multirow{2}{*}{容差}&\multicolumn{2}{c}{迭代步数}&
+\multicolumn{2}{c}{总时间/s}&\multicolumn{2}{c}{平均单步时间/ms}&\multirow{2}{*}{节时率/\%}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+&& CG & FCG-SNO & CG & FCG-SNO & CG & FCG-SNO &\\
+\midrule
+\tablerows{数据/表2_计算时间.tex}
+\bottomrule
+\end{tabular*}\par\endgroup
+\medskip
+取 $\varepsilon=10^{-6}$，在 $32^2$、$64^2$ 和 $128^2$ 网格上，CG 的迭代步数分别为 FCG-SNO 的 7.36、8.42 和 12.68 倍，而 FCG-SNO 的平均单步时间分别为 CG 的 4.81、2.50 和 1.67 倍。随着网格加密，步数上的优势增大，单步开销的差距缩小，节时率由 $34.7\%$ 提高至 $86.8\%$。
+
+同一网格上，容差越小，节时率越低，与\rudikov 的结果一致。

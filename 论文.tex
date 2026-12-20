@@ -1,0 +1,60 @@
+% !TeX program = xelatex
+\documentclass[UTF8,11pt]{ctexart}
+\input{协作/论文版式.tex}
+\hypersetup{pdftitle={基于神经算子的交替预条件方法：FCG-NO 的复现与改进},pdfauthor={李煜龙}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newcommand{\rudikov}{Rudikov 等~\cite{rudikov}}
+\newcommand{\codecite}{~\cite{code}}
+\newcommand{\kahancite}{~\cite{kahan}}
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\@maketitle}{\vskip 2em}{\vskip 0pt}{}{}
+\patchcmd{\@maketitle}{\vskip 1.5em}{\vskip .8em}{}{}
+\patchcmd{\@maketitle}{\vskip 1em}{\vskip 0pt}{}{}
+\makeatother
+\title{基于神经算子的交替预条件方法：\\FCG-NO 的复现与改进}
+\author{李煜龙\qquad 数据科学2班\qquad 2026286560138}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+本文复现了 Rudikov 等在 ICML 2024 上提出的神经算子预条件方法 FCG-NO，研究如何在保留其收敛优势的同时减少网络调用。针对原方法每步均需进行网络推理的特点，本文在柔性共轭梯度法中交替采用神经算子预测和加权 Jacobi 迭代构造预条件方向，无需重新训练网络，并给出固定网格上的两步能量误差收缩估计。Poisson 方程的数值实验表明，当平均相对残差容差为 $10^{-6}$ 时，交替方法在 $32^2$、$64^2$ 和 $128^2$ 网格上将每个方程的网络调用次数分别由 11、19 和 25 减至 5、6 和 8。相对于每步调用谱神经算子的原方法，不计逐步损失评价时，求解加速比分别为 1.98、2.87 和 2.68。
+\end{abstract}
+
+\section{引言}
+近年来，机器学习在计算数学中的一项重要应用是利用已有的数值解加速同类偏微分方程的重复求解~\cite{kovachki}。
+对于这类问题，神经算子可以从已有的输入与解中学习二者之间的映射。以 Poisson 方程为例，给定新的源项，训练好的网络只需一次推理即可给出近似解。然而，当一次预测达不到所需精度时，如何利用网络已经学到的信息进一步提高求解精度？
+
+针对这一问题，Rudikov 等在 2024 年国际机器学习大会（ICML 2024）上提出了 FCG-NO 方法~\cite{rudikov}。该方法从共轭梯度迭代中采集残差及其对应的解误差，训练神经算子根据当前残差预测修正量，再由柔性共轭梯度法确定搜索方向和步长。网络只需为每一步提供有效的修正方向，求解精度则通过原方程的残差加以检验。
+
+本文复现了原文采用谱神经算子的预条件方法，记为 FCG-SNO。在 $64^2$ 网格上，当 20 个测试方程的平均相对残差降至 $10^{-6}$ 以下时，无预条件共轭梯度法需要 160 步，FCG-SNO 仅需 19 步。两者的迭代步数之比达到 8.42，而计入逐步损失评价的总时间由 55.24 s 降至 16.43 s，缩短了 $70.3\%$，加速比为 3.36。考虑到网络推理的开销，能否减少网络调用，同时保持较快的收敛速度？
+
+Zhang 等~\cite{hints} 在 HINTS 方法中交替使用神经算子和传统松弛迭代。受此启发，本文将交替策略用于柔性共轭梯度法中预条件方向的构造。在相邻两次网络调用之间，采用四次加权 Jacobi 迭代生成一个候选方向，再按原方法作正交化和步长选取。利用搜索方向的正交性，本文给出固定网格上每两步迭代的能量误差收缩估计。
+
+为区分减少网络调用和改善修正方向各自的作用，本文另以对角缩放代替加权 Jacobi 迭代作为对照。在上述 $64^2$ 网格上，采用对角缩放时，网络调用次数由 19 次减至 10 次，迭代步数仍为 19。采用加权 Jacobi 迭代时，仅需 6 次网络调用和 11 步外层迭代。以每步调用网络的 FCG-SNO 为基准，不计损失评价时，两种交替方法的求解加速比分别为 1.75 和 2.87。
+
+第 2 节介绍神经算子预条件器的训练与应用。第 3 节给出交替预条件方法及收敛性分析。第 4 节考察预条件效果、损失函数与跨网格迁移，并比较三种策略的求解效率。第 5 节总结全文。
+
+\input{协作/离散方程与神经预条件.tex}
+\input{协作/交替预条件.tex}
+\clearpage
+\input{协作/数值实验正文.tex}
+\clearpage
+\section{结论}
+在三种网格上，采用 Notay 损失训练的谱神经算子均减少了共轭梯度迭代步数。取平均相对残差容差 $10^{-6}$，计入逐步损失评价时，FCG-SNO 相对 CG 的节时率为 $34.7\%$ 至 $86.8\%$。在同一测试网格上，二倍迁移所需的步数少于四倍迁移。
+
+固定网络权重后，隔步使用对角缩放可减少近一半的网络调用，但三种网格上的外层迭代步数均未改变。将对角缩放换为四次加权 Jacobi 扫描后，外层迭代步数分别由 11、19 和 25 减至 9、11 和 15。每个局部修正步增加三次矩阵向量乘法，换取了更少的网络调用和外层迭代。仅计求解时，三种网格上均以交替加权 Jacobi 方法最快。
+\begin{thebibliography}{9}
+\small
+\bibitem{kovachki} Kovachki N, Li Z, Liu B, et al.
+\href{https://www.jmlr.org/papers/v24/21-1524.html}{Neural operator: Learning maps between function spaces with applications to PDEs}.
+\emph{Journal of Machine Learning Research}, 2023, 24(89): 1--97.
+\bibitem{rudikov} Rudikov A, Fanaskov V, Muravleva E, Laevsky Y M, Oseledets I.
+\href{https://proceedings.mlr.press/v235/rudikov24a.html}{Neural operators meet conjugate gradients: The FCG-NO method for efficient PDE solving}.
+\emph{Proc. ICML}, 2024, 235: 42766--42782.
+\bibitem{hints} Zhang E, Kahana A, et al. \href{https://doi.org/10.1038/s42256-024-00910-x}{Blending neural operators and relaxation methods in PDE numerical solvers}. \emph{Nature Machine Intelligence}, 2024, 6: 1303--1313.
+\bibitem{code} Rudikov A, et al. \href{https://github.com/arudikov/FCG-NO/tree/5ffafaf3bc841f15d4edb7d2701f1e7bcb9229e4}{FCG-NO: Poisson 算例与谱神经算子实现}，版本 5ffafaf.
+\bibitem{kahan} Kahan W. \href{https://doi.org/10.1145/363707.363723}{Pracniques: Further remarks on reducing truncation errors}. \emph{Communications of the ACM}, 1965, 8(1): 40.
+\end{thebibliography}
+\noindent 项目地址：\url{https://github.com/Liyulong-math/FCG-NO-Reproduction}
+\end{document}

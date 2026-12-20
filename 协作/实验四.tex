@@ -1,0 +1,30 @@
+\subsection{交替预条件策略的求解效率}\label{sec:alt-test}
+本例考察减少网络调用与改进间隔步方向对求解效率的影响。沿用第~\ref{sec:base} 节的权重和测试方程，取 $\varepsilon=10^{-6}$。以 FCG-SNO 为基准，两种交替方法均在奇数步调用网络，偶数步分别采用对角缩放和四次加权 Jacobi 扫描（$\omega=0.8$）。
+
+表~\ref{tab:alt} 中步数和计算次数按单个方程计。预热后交错计量 20 个方程的总求解时间，包括网络推理、局部修正、正交化及更新，不含训练、损失评价与残差核验。
+
+\medskip
+\noindent\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{三种预条件策略的迭代步数、网络调用次数与求解时间。}\label{tab:alt}
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}clrrrrrr@{}}
+\toprule
+网格 & 方法 & 步数 & 网络调用 & 额外矩阵向量积 & 平均相对残差 & 时间/s & 加速比\\
+\midrule
+\tablerows{数据/交替预条件表.tex}
+\bottomrule
+\end{tabular*}\end{minipage}\par
+\medskip
+加速比为同网格上 FCG-SNO 的求解时间与相应方法求解时间之比。
+
+三种网格上，FCG-SNO/Diag 的迭代步数均与 FCG-SNO 相同。仅将网络调用次数减少近一半，即可获得 1.71 至 1.75 倍的加速。将间隔步的对角缩放改为四次加权 Jacobi 扫描后，迭代步数分别由 11、19 和 25 减至 9、11 和 15，求解加速比分别提高至 1.98、2.87 和 2.68。
+
+\medskip
+\begingroup\centering
+\includegraphics[width=.98\linewidth]{图片/交替预条件_网络调用.pdf}
+\captionof{figure}{平均相对残差随累计网络调用次数的变化。标记表示网络步，竖直段表示局部修正步，水平虚线为停止容差。}\label{fig:alt}
+\par\endgroup
+\medskip
+图~\ref{fig:alt}（b）中，第一次网络调用后的平均相对残差为 $0.292$。下一步采用对角缩放时，残差降至 $0.109$，采用加权 Jacobi 时则降至 $0.0258$。与对角缩放相比，加权 Jacobi 在预条件阶段增加 15 次矩阵向量乘法，但外层迭代减少 8 步，相应少算 8 次 $Ap_k$。每个方程净增 7 次矩阵向量乘法，少用 4 次网络推理，总求解时间由 6.230 s 降至 3.796 s。
+
+在 $128^2$ 网格上，FCG-SNO/WJ 的 15 步迭代中，8 步调用网络，另 7 步共增加 21 次矩阵向量乘法。相对于 FCG-SNO，网络调用次数减少了 $68\%$，总求解时间由 30.532 s 降至 11.392 s。

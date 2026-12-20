@@ -1,0 +1,102 @@
+\section{神经算子预条件器的构造与训练}\label{sec:neural}
+\subsection{离散方程与学习目标}
+在单位正方形 $\Omega=(0,1)^2$ 上考虑齐次 Dirichlet 问题
+\begin{equation}
+ -\Delta u=f\quad \text{于 }\Omega,\qquad u=0\quad \text{于 }\partial\Omega .
+\end{equation}
+每个方向取 $N$ 个内点，步长为 $h=1/(N+1)$。记 $u_h$ 和 $f_h$ 为网格内点 $(ih,jh)$ 上的差分解和源项向量，$T=\operatorname{tridiag}(-1,2,-1)$，$I_N$ 为 $N$ 阶单位矩阵。五点差分格式为
+\[
+ h^{-2}(I_N\otimes T+T\otimes I_N)u_h=f_h .
+\]
+按原程序~\cite{code} 取 $x=N^2u_h$、$b=f_h$，记 $c=(Nh)^{-2}$，则
+\begin{equation}
+ Ax=b,\qquad A=c(I_N\otimes T+T\otimes I_N).
+ \label{eq:linear}
+\end{equation}
+矩阵 $A$ 对称正定。由 $T$ 的正弦特征向量可得
+\begin{equation}
+ \lambda_{ij}(A)=4c\!\left(\sin^2\frac{i\pi h}{2}+\sin^2\frac{j\pi h}{2}\right),
+ \quad 1\le i,j\le N,\qquad \kappa_2(A)=\cot^2\frac{\pi h}{2}.
+ \label{eq:spectrum}
+\end{equation}
+随网格加密，条件数按 $O(h^{-2})$ 增长。预条件的目的在于利用近似逆改善迭代的收敛性。
+
+设 $x_k$ 为第 $k$ 步近似解，$r_k=b-Ax_k$ 为残差。由式~\eqref{eq:linear} 得
+\begin{equation}
+ r_k=A(x-x_k)=Ae_k,\qquad e_k:=x-x_k=A^{-1}r_k .
+ \label{eq:error}
+\end{equation}
+若已知 $e_k$，则 $x_k+e_k=x$。因此，Rudikov 等~\cite{rudikov} 把学习目标从给定源项预测解，转化为根据迭代中的残差 $r_k$ 预测当前误差 $e_k$。同一个方程的不同迭代步即可提供不同的训练样本。
+
+\subsection{训练样本与谱神经算子}
+为构造具有不同频率成分的右端项，按文献~\cite{code} 取随机三角多项式
+\begin{equation}
+ f(s,t)=\operatorname{Re}\sum_{a,d=0}^{4}
+ \frac{\xi_{ad}\exp[2\pi\mathrm{i}(as+dt)]}{(1+a+d)^2},
+ \qquad \xi_{ad}=\frac{X_{ad}+\mathrm{i}Y_{ad}}{\sqrt{2}},
+ \label{eq:source}
+\end{equation}
+其中 $X_{ad}$ 和 $Y_{ad}$ 相互独立且服从标准正态分布。初值 $x_0$ 的各分量也独立取自标准正态分布。
+对每个训练方程，先用稀疏直接法求参考解 $x$，再用无预条件共轭梯度法（CG）记录 $k=0,\ldots,99$ 时的 $(x_k,r_k)$。对 $r_k\ne0$，按同一比例缩放输入和标签，得到
+\begin{equation}
+ v_k=\frac{r_k}{\norm{r_k}_2},\qquad
+ w_k=\frac{x-x_k}{\norm{r_k}_2}=A^{-1}v_k .
+ \label{eq:pairs}
+\end{equation}
+这样，不同迭代阶段的输入均具有单位范数，且缩放前后所学习的映射仍为 $A^{-1}$。
+
+记 $B_\theta$ 为参数为 $\theta$ 的谱神经算子（SNO）。网络将 $v_k$ 排列为 $N\times N$ 数组，逐点映射到多个通道，经四个谱层后再逐点映射回一个通道。记 $S\in\mathbb R^{N\times20}$ 为在 $j/N$（$0\le j<N$）处取值的一维实 Fourier 基矩阵，$H=(S^\top S)^{-1}S^\top$ 为谱分析矩阵。对第 $\ell$ 层的输入 $U_\ell$，在两个方向逐通道作变换：
+\begin{equation}
+ \widehat U_\ell=H U_\ell H^\top,\qquad
+ U_{\ell+1}=\sigma_\ell\!\left(W_\ell U_\ell+
+ S\,\mathcal C_\ell(\widehat U_\ell)S^\top\right).
+ \label{eq:spectral}
+\end{equation}
+其中，$W_\ell$ 为逐点仿射映射，$\mathcal C_\ell$ 由三层 $3\times3$ 卷积组成，前两层后接 GELU 激活。前三个谱层的 $\sigma_\ell$ 为 GELU，末层为恒等映射。式~\eqref{eq:spectral} 中，每个通道的谱系数始终为 $20\times20$。改变网格时只需重建 $H$ 与 $S$，卷积核及逐点映射的参数可以直接沿用。
+
+\subsection{损失函数与预条件方向}
+记 $\norm{y}_A=(y^\top Ay)^{1/2}$ 为能量范数。对同一训练样本 $(v,w)$，分别以能量范数和欧氏范数度量预测的相对误差，得到文献~\cite{rudikov} 中的两种损失函数：
+\begin{equation}
+ \mathcal L_{\rm Notay}(\theta)=\mathbb E\frac{\norm{B_\theta(v)-w}_A}{\norm{w}_A},
+ \qquad
+ \mathcal L_2(\theta)=\mathbb E\frac{\norm{B_\theta(v)-w}_2}{\norm{w}_2}.
+ \label{eq:loss}
+\end{equation}
+期望按训练样本取平均。训练时选取其中一种损失优化 $\theta$。求解时固定 $\theta$。若 $r_k=0$，则停止迭代；否则将残差归一化后输入网络，再乘回原残差的范数：
+\begin{equation}
+ z_k=\mathcal N_\theta(r_k):=\norm{r_k}_2
+ B_\theta\!\left(\frac{r_k}{\norm{r_k}_2}\right)\approx e_k .
+ \label{eq:network}
+\end{equation}
+求解新方程时，网络只需当前残差即可给出候选方向 $z_k$，参考解不参与方向的生成及迭代更新。
+
+\subsection{柔性共轭梯度迭代}
+由于 $\mathcal N_\theta$ 通常是非线性映射，采用柔性共轭梯度法（FCG）确定实际修正量。记 $\mathcal J_k$ 为第 $k$ 步保留的历史方向下标集，$\mathcal J_0=\varnothing$。先从 $z_k$ 中减去它在各历史方向上的 $A$ 正交投影，得到搜索方向
+\begin{equation}
+ p_k=z_k-\sum_{j\in\mathcal J_k}
+ \frac{z_k^\top Ap_j}{p_j^\top Ap_j}p_j .
+ \label{eq:proj}
+\end{equation}
+以下假设收敛前 $p_k\ne0$。沿 $p_k$ 选取使能量误差最小的步长。由 $Ae_k=r_k$，
+\[
+ \norm{e_k-\alpha p_k}_A^2
+ =\norm{e_k}_A^2-2\alpha r_k^\top p_k+\alpha^2p_k^\top Ap_k .
+\]
+令右端对 $\alpha$ 的导数为零，得到步长以及解和残差的更新公式
+\begin{equation}
+ \alpha_k=\frac{r_k^\top p_k}{p_k^\top Ap_k},\qquad
+ x_{k+1}=x_k+\alpha_kp_k,\qquad r_{k+1}=r_k-\alpha_kAp_k .
+ \label{eq:update}
+\end{equation}
+按原程序~\cite{code} 的截断规则，若 $k\bmod 21\in\{0,20\}$，则 $\mathcal J_{k+1}=\{k\}$，否则 $\mathcal J_{k+1}=\mathcal J_k\cup\{k\}$，每步至多保留 20 个历史方向。
+
+由式~\eqref{eq:network}--\eqref{eq:update}，一次 FCG-SNO 迭代可写成
+\[
+ r_k
+ \xrightarrow{\ \text{归一化}\ } v_k
+ \xrightarrow{\ \text{网络预测}\ } B_\theta(v_k)
+ \xrightarrow{\ \times\,\norm{r_k}_2\ } z_k
+ \xrightarrow{\ A\text{ 正交化}\ } p_k
+ \xrightarrow{\ \text{步长选取与更新}\ } (x_{k+1},r_{k+1}).
+\]
+其中从 $r_k$ 到 $z_k$ 的映射决定了预条件器。下一节只改变这一映射的构造方式，保留从 $z_k$ 到 $(x_{k+1},r_{k+1})$ 的全部运算。
